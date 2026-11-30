@@ -294,7 +294,6 @@ def _collapse_blank_space(text: str) -> str:
 
 def clean_for_embedding(content: str) -> str:
     """Riduce il markdown di una pagina a testo piano, adatto all'embedding.
-
     L'ordine è obbligato:
     1. i blocchi di codice si mettono da parte, altrimenti un | o un * dentro un esempio verrebbero puliti
     2. l'HTML si toglie prima delle tabelle
@@ -313,9 +312,6 @@ def clean_for_embedding(content: str) -> str:
 
 
 def clean_file(output: Path, wiki_name: str | None) -> int:
-    """Scrive embed_content per ogni pagina e ritorna quante sono cambiate.
-    content non si modifica. Con --wiki si pulisce solo quella wiki.
-    """
     if not output.is_file():
         raise FileNotFoundError(output)
 
@@ -332,19 +328,3 @@ def clean_file(output: Path, wiki_name: str | None) -> int:
 
     save_records(output, records)
     return updated
-
-
-def main() -> None:
-    """Pulisce il JSONL già scaricato. content resta, embed_content viene scritto."""
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Pulisce il testo delle wiki per l'embedding.")
-    parser.add_argument("--output", default="output/wiki_pages.jsonl", help="JSONL prodotto da extract_wiki.py.")
-    parser.add_argument("--wiki", default=None, help="Nome di una sola wiki. Se manca, pulisce tutte.")
-    args = parser.parse_args()
-    updated = clean_file(Path(args.output), args.wiki)
-    print(f"Pagine pronte per l'embedding: {updated} -> {args.output}")
-
-
-if __name__ == "__main__":
-    main()

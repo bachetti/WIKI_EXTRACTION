@@ -99,11 +99,19 @@ class WikiClient:
         return self._request(url).json()
 
     def _request(self, url: str, allow_404: bool = False) -> requests.Response:
-        """Esegue un GET e gestisce gli errori HTTP."""
-        response = self.session.get(url, timeout=60)
+        """Esegue un GET e gestisce gli errori HTTP. Un timeout di Azure viene ripetuto."""
+        attempts = 3
+        for attempt in range(attempts):
+            try:
+                response = self.session.get(url, timeout=60)
+                break
+            except requests.exceptions.Timeout:
+                if attempt == attempts - 1:
+                    raise
+                print(f"Azure non ha risposto, riprovo ({attempt + 1}/{attempts})", flush=True)
 
         if not response.ok and not (allow_404 and response.status_code == 404):
-            raise RuntimeError(f"{response.status_code} {url}\n{response.text[:500]}")              # Limita il corpo dell'errore per evitare messaggi troppo lunghi.
+            raise RuntimeError(f"{response.status_code} {url}\n{response.text[:500]}")
         return response
 
 def _load_appsettings() -> dict:                                                                    # Legge il file di configurazione
