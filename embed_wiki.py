@@ -4,17 +4,12 @@ from datetime import datetime
 from pathlib import Path
 import openai
 import pyodbc
-import tiktoken
 from elasticsearch import Elasticsearch
-from elasticsearch.helpers import bulk
-from wiki_jsonl import load_records
 
 _OTHER = Path(__file__).resolve().parents[2] / "RAG_EMBEDDINGS-1" / "default_conf.json"
 _MODEL = "text-embedding-3-small"
 _MAX_TOKENS = 3000
 _OVERLAP = 250
-_BULK = 50
-_INDEX = "rag_how_to_do_customer_db_wiki"
 
 def _other_config() -> dict:                                # Legge database ed Elasticsearch dal progetto di embedding già in uso.
     if not _OTHER.is_file():
@@ -100,82 +95,3 @@ def _source(path: str, chunk_id: int, text: str, embedding: list[float], modifie
         "modified_at": modified_at or None,
         "embedding_model": _MODEL,
          "document_type": "wiki",}
-
-
-def _action(wiki: str, path: str, modified_at: str, chunk_id: int, text: str, embedding: list[float]) -> dict:
-    return {"_op_type": "index",
-        "_index": _INDEX,
-        "_id": _chunk_key(wiki, path, chunk_id),
-        "_source": _source(path, chunk_id, text, embedding, modified_at)}
-
-
-def _delete_wiki_chunks(es: Elasticsearch) -> None:
-    """Toglie i chunk wiki. I manuali hanno idDocument e restano."""
-    es.delete_by_query(
-        index=_INDEX,
-        query={
-            "bool": {
-                "must_not": [
-                    {"exists": {"field": "idDocument"}}
-                ]
-            }
-        },
-        refresh=True,
-        conflicts="proceed",)
-
-def _require_index(es: Elasticsearch) -> None:
-    if not es.indices.exists(index=_INDEX):
-        raise RuntimeError(f"Indice assente: {_INDEX}")
-
-def embed_file(source: Path) -> int:  # Legge embed_content, chiama OpenAI e scrive i chunk su Elastic
-    config = _other_config()
-    client = _client(_openai_key(config["database"]))
-    es = _elasticsearch(config["elasticsearch"])
-    _require_index(es)
-    _delete_wiki_chunks(es)
-    encoding = tiktoken.get_encoding("cl100k_base")
-    pending_text: list[str] = []
-    # wiki, path, modified_at, chunk_id: flush deve poter passare la data a _action.
-    pending_meta: list[tuple[str, str, str, int]] = []
-    written = 0
-
-    def flush() -> None:
-        nonlocal written
-        if not pending_text:
-            return
-        response = client.embeddings.create(model=_MODEL, input=pending_text)
-        ordered = sorted(response.data, key=lambda item: item.index)
-        actions = [
-            _action(wiki, path, modified_at, chunk_id, text, item.embedding)
-            for (wiki, path, modified_at, chunk_id), text, item in zip(pending_meta, pending_text, ordered)]
-        bulk(es, actions)
-        written += len(actions)
-        print(f"Chunk indicizzati: {written}")
-        pending_text.clear()
-        pending_meta.clear()
-
-    for record in load_records(source):
-        text = (record.get("embed_content") or "").strip()
-        path = record.get("path") or ""
-        wiki = record.get("wiki") or ""
-        if not text or not path:
-            continue
-        modified_at = record.get("modified_at") or ""
-        for chunk_id, piece in enumerate(_chunks(path, modified_at, text, encoding)):
-            pending_text.append(piece)
-            pending_meta.append((wiki, path, modified_at, chunk_id))
-            if len(pending_text) >= _BULK:
-                flush()
-    flush()
-    es.indices.refresh(index=_INDEX)
-    return written
-
-def main() -> None:
-    import argparse
-    parser = argparse.ArgumentParser(description="Embedda embed_content su Elasticsearch.")
-    parser.add_argument("--input", default="output/wiki_pages.jsonl", help="JSONL prodotto da extract_wiki.py --clean.",)
-    args = parser.parse_args()
-    written = embed_file(Path(args.input))
-    print(f"Chunk indicizzati: {written} -> {_INDEX}")
-if __name__ == "__main__":
-    main()

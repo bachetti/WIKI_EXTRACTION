@@ -20,16 +20,6 @@ from wiki_tree import _without_extra_spaces, expand_tosp, index_nodes, is_privat
 from elasticsearch import NotFoundError
 from embed_wiki import _chunk_key
 
-def print_wiki_list(client: WikiClient) -> None:
-    """Stampa "nome (progetto)" per ogni wiki del progetto DevOps."""
-    for wiki in client.get_wiki_list():
-        name = wiki.get("name") or ""
-        project = ((wiki.get("repository") or {}).get("project") or {}).get("name") or ""
-        if not name:
-            continue
-        print(f"{name}    ({project})" if project else name)
-        
-
 def _stored_embedding_at(es, index_name: str, wiki: str, path: str) -> str | None:
     try:
         # Recupera il primo chunk della pagina e legge solo la data di creazione dell'embedding.
@@ -54,7 +44,7 @@ def _commit_is_newer(modified_at: str | None, embedded_at: str | None) -> bool:
 
     return changed > embedded                   # True solo se il commit è più recente dell'embedding salvato.
 
-def extract(client: WikiClient, output: Path, wiki_name: str | None, wiki_limit: int | None = None, branch_limit: int | None = None, es=None, index_name: str | None = None) -> tuple[int, int]:
+def extract(client: WikiClient, output: Path, wiki_name: str | None, es=None, index_name: str | None = None) -> tuple[int, int]:
     output.parent.mkdir(parents=True, exist_ok=True)        # Crea la cartella del file, per esempio output/. parents crea anche i livelli
     saved = 0
     skipped = 0
@@ -68,8 +58,6 @@ def extract(client: WikiClient, output: Path, wiki_name: str | None, wiki_limit:
 
             if wiki_name and identifier.lower() != wiki_name.lower():
                 continue
-            if wiki_limit is not None and wikis_done >= wiki_limit:                                          # La prova passa 5: alla sesta wiki si esce prima di scaricare l'albero.
-                break
             repository_id = wiki.get("repositoryId") or (wiki.get("repository") or {}).get("id") or ""       # repositoryId è il repository Git della wiki. repository.id è il ripiego se l'API risponde con la forma vecchia.
             tree = client.get_wiki_page_tree(identifier)        # Albero intero di questa wiki: path, order e subPages. Ancora senza markdown.
             nodes = {}                                          # path -> nodo. Serve dopo, per sapere i figli quando si espande [[_TOSP_]].
@@ -81,8 +69,6 @@ def extract(client: WikiClient, output: Path, wiki_name: str | None, wiki_limit:
                 if child_path and is_private(child_path):       # Una cartella "(s)" non entra nella prova, e nemmeno le pagine sotto.
                     continue
                 branches.append(child)
-            if branch_limit is not None:                       # La prova tiene solo le prime 5 cartelle pubbliche.
-                branches = branches[:branch_limit]
             if not branches:                                    # Wiki senza figli: si scarica il nodo radice, come prima.
                 branches = [tree]
 
@@ -115,7 +101,7 @@ def extract(client: WikiClient, output: Path, wiki_name: str | None, wiki_limit:
 
                     record = {"wiki": identifier, "path": page_path, "modified_at": modified_at, "content": content}
                     handle.write(json.dumps(record, ensure_ascii=False) + "\n")      # ensure_ascii=False lascia le accentate leggibili. "\n" separa i record.
-                    saved += 1
+                    saved += 1  
                     print(f"{identifier}  {record['path']}")
-            wikis_done += 1                                         # Una wiki completata. Sta fuori dal ciclo delle pagine, altrimenti si fermerebbe alla quinta pagina.
+            wikis_done += 1                                                          # Una wiki completata. Sta fuori dal ciclo delle pagine, altrimenti si fermerebbe alla quinta pagina.
     return saved, skipped
