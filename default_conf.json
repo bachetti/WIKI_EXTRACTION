@@ -1,0 +1,22 @@
+{
+  "root": "",
+  "database": {
+    "driver": "{SQL Server}",
+    "server": "srvsqlcs",
+    "name": "Troubleshooting",
+    "username": "RAGSE",
+    "password": "RAGSE"
+  },
+  "configuration": {
+    "id": "30"
+  },
+  "translation": {
+    "translator_api_url": "https://service.meisystem.com/translator-api/smart-translate",
+    "translator_batch_api_url": "https://service.meisystem.com/translator-api/smart-translate-batch"
+  },
+  "elasticsearch": {
+    "url": "https://172.19.16.35:9200",
+    "username": "elastic",
+    "password": "=KLPTGJEtzwWsIMqV-sh"
+  }
+}

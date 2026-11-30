@@ -6,7 +6,7 @@ import openai
 import pyodbc
 from elasticsearch import Elasticsearch
 
-_OTHER = Path(__file__).resolve().parents[2] / "RAG_EMBEDDINGS-1" / "default_conf.json"
+_OTHER = Path(__file__).resolve().parent / "default_conf.json"
 _MODEL = "text-embedding-3-small"
 _MAX_TOKENS = 3000
 _OVERLAP = 250
